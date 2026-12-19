@@ -1,0 +1,56 @@
+import {
+  Landmark,
+  Building2,
+  Briefcase,
+  GraduationCap,
+  HeartPulse,
+  Factory,
+  ShoppingBag,
+  Server,
+  ShieldCheck,
+  Globe,
+  Cpu,
+  Hotel,
+  BadgeCheck,
+  FileCheck2,
+  Users,
+  Truck,
+  Clock,
+  ShieldAlert,
+  Award,
+  Headphones,
+  Wrench,
+  Layers,
+  Zap,
+} from 'lucide-react';
+
+const SECTION_ICON_MAP = {
+  landmark: Landmark,
+  building2: Building2,
+  briefcase: Briefcase,
+  'graduation-cap': GraduationCap,
+  'heart-pulse': HeartPulse,
+  factory: Factory,
+  'shopping-bag': ShoppingBag,
+  server: Server,
+  'shield-check': ShieldCheck,
+  globe: Globe,
+  cpu: Cpu,
+  hotel: Hotel,
+  'badge-check': BadgeCheck,
+  'file-check': FileCheck2,
+  users: Users,
+  truck: Truck,
+  clock: Clock,
+  'shield-alert': ShieldAlert,
+  award: Award,
+  headphones: Headphones,
+  wrench: Wrench,
+  layers: Layers,
+  zap: Zap,
+};
+
+export function resolveSectionIcon(iconKey, fallback = Building2) {
+  const key = String(iconKey || '').trim().toLowerCase();
+  return SECTION_ICON_MAP[key] || fallback;
+}

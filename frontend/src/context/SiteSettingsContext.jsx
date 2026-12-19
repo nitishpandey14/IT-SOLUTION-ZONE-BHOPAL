@@ -1,0 +1,313 @@
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import apiClient from '../utils/api';
+
+const DEFAULT_SETTINGS = {
+  companyName: 'IT SOLUTION ZONE BHOPAL',
+  tagline: 'Enterprise IT Products, Infrastructure & Government Supply Partner',
+  email: 'info@itsolutionzonebpl.org',
+  supportEmail: 'info@itsolutionzonebpl.org',
+  phone: '',
+  alternatePhone: '',
+  address: 'Bhopal, Madhya Pradesh, India',
+  city: 'Bhopal',
+  state: 'Madhya Pradesh',
+  pincode: '',
+  workingHours: 'Mon - Sat: 10:00 AM - 7:00 PM',
+  gstNumber: '',
+  gemSellerId: '',
+  whatsappNumber: '',
+  whatsappEnabled: false,
+  whatsappMessage:
+    'Hello IT SOLUTION ZONE BHOPAL, I would like to enquire about your IT products and services.',
+  heroBadge: 'GeM Registered • Authorized Enterprise IT Supplier in Bhopal',
+  heroTitle: 'Enterprise IT Hardware, Networking & Infrastructure Solutions',
+  heroSubtitle:
+    'Trusted supplier for Government Departments, Corporate Enterprises, Educational Institutions, and Private Sector organizations across Bhopal and Madhya Pradesh.',
+  heroCtaPrimary: 'Explore Products',
+  heroCtaPrimaryLink: '/products',
+  heroCtaSecondary: 'Request a Quote',
+  heroCtaSecondaryLink: '/contact',
+  heroImage: '/images/hero-infrastructure.jpg',
+  heroStats: [
+    { value: '14+', label: 'Years Experience' },
+    { value: '500+', label: 'Active Clients' },
+    { value: '250+', label: 'Deployments' },
+  ],
+  heroFeatures: [
+    'Gov & GeM Tenders',
+    '100% Genuine OEM',
+    'Dedicated AMC Support',
+    'Bhopal & Pan-MP Delivery',
+  ],
+  aboutTitle: 'Trusted IT Hardware & Infrastructure Partner in Bhopal',
+  aboutDescription:
+    'IT SOLUTION ZONE BHOPAL delivers certified IT hardware, enterprise servers, structured networking, commercial display solutions, and dependable AMC maintenance services to government, corporate, and private sector clients.',
+  mission:
+    'To empower government bodies, businesses, and institutions across Madhya Pradesh with genuine OEM hardware, transparent procurement, and responsive technical support.',
+  vision:
+    'To be Central India’s most reliable end-to-end IT infrastructure supply and lifecycle service partner.',
+  statsYears: '14+',
+  statsClients: '500+',
+  statsProjects: '250+',
+  statsPartners: '6+',
+  footerDescription:
+    'Authorized IT products supplier, Government GeM procurement partner, and enterprise infrastructure service provider in Bhopal, Madhya Pradesh.',
+  socialLinks: {
+    linkedin: '',
+    facebook: '',
+    twitter: '',
+    instagram: '',
+  },
+  partners: [
+    { _id: 'hp', name: 'HP', logo: '/images/partners/hp.svg', category: 'Computing & Printing' },
+    { _id: 'dell', name: 'Dell', logo: '/images/partners/dell.svg', category: 'Enterprise Systems & Servers' },
+    { _id: 'lg', name: 'LG', logo: '/images/partners/lg.svg', category: 'Commercial Displays' },
+    { _id: 'syrotech', name: 'Syrotech', logo: '/images/partners/syrotech.svg', category: 'Networking & Fiber' },
+    { _id: 'peoplelink', name: 'PeopleLink', logo: '/images/partners/peoplelink.svg', category: 'Video Conferencing' },
+    { _id: 'prodot', name: 'ProDot', logo: '/images/partners/prodot.svg', category: 'IT Peripherals & Accessories' },
+  ],
+  industriesSection: {
+    sectionLabel: 'Sector Expertise',
+    heading: 'Industries We Serve',
+    description:
+      'Dedicated IT procurement and infrastructure execution across government, corporate, private, and institutional sectors in Bhopal & Madhya Pradesh.',
+    cards: [
+      {
+        id: 'gov-gem-procurement',
+        title: 'Government Supply & GeM Procurement',
+        subtitle: 'State & Central Departments, PSUs, Smart City & Municipal Bodies',
+        description:
+          'Compliant tender participation, OEM authorization letters (MAF), GeM direct/bid fulfillment, and transparent billing across Madhya Pradesh.',
+        features: ['GeM Portal Compliance', 'OEM MAF Documentation', 'Bulk Tender Execution'],
+        icon: 'landmark',
+        order: 1,
+        isActive: true,
+      },
+      {
+        id: 'corporate-enterprise',
+        title: 'Corporate & Enterprise Supply',
+        subtitle: 'Offices, Manufacturing Units, Banks & Multinational Branches',
+        description:
+          'Standardized laptop/desktop fleets, rack servers, managed networking, and boardroom AV conferencing engineered for uptime.',
+        features: ['Fleet Standardization', 'GST Input Billing', 'Priority On-Site SLA'],
+        icon: 'building2',
+        order: 2,
+        isActive: true,
+      },
+      {
+        id: 'private-sector-sme',
+        title: 'Private Sector & SMEs',
+        subtitle: 'Growing Businesses, Healthcare Clinics, Retail & Hospitality',
+        description:
+          'Cost-effective IT hardware bundles, reliable backup printers, Wi-Fi networks, and proactive AMC support tailored to SMB budgets.',
+        features: ['Scalable Infrastructure', 'Fast Local Dispatch', 'Annual Maintenance'],
+        icon: 'briefcase',
+        order: 3,
+        isActive: true,
+      },
+      {
+        id: 'education-institutions',
+        title: 'Education & Institutions',
+        subtitle: 'Universities, Engineering Colleges, Schools & Training Labs',
+        description:
+          'Computer lab turnkeys, interactive smart displays, campus Wi-Fi, high-volume printing, and institutional video conferencing.',
+        features: ['Smart Classroom Displays', 'Computer Lab Turnkey', 'Campus Networking'],
+        icon: 'graduation-cap',
+        order: 4,
+        isActive: true,
+      },
+    ],
+  },
+  whyChooseUsSection: {
+    sectionLabel: 'The IT Solution Zone Advantage',
+    heading: 'Why Organizations Choose Us',
+    description:
+      'Built on technical reliability, transparent procurement, and responsive post-sales engineering.',
+    cards: [
+      {
+        id: 'genuine-oem-hardware',
+        title: '100% Genuine OEM Hardware',
+        description:
+          'Direct sourcing from certified HP, Dell, LG, Syrotech, PeopleLink, and ProDot channels with verifiable serial numbers and factory warranty.',
+        icon: 'badge-check',
+        order: 1,
+        isActive: true,
+      },
+      {
+        id: 'gem-tender-ready',
+        title: 'GeM & Government Tender Ready',
+        description:
+          'Experienced with GeM bidding, Manufacturer Authorization Forms (MAF), GST compliance, and institutional procurement workflows.',
+        icon: 'file-check',
+        order: 2,
+        isActive: true,
+      },
+      {
+        id: 'certified-engineering-team',
+        title: 'Certified Engineering Team',
+        description:
+          'Skilled field engineers for rack server deployment, fiber networking, structured cabling, and commercial display installation.',
+        icon: 'users',
+        order: 3,
+        isActive: true,
+      },
+      {
+        id: 'fast-bhopal-mp-dispatch',
+        title: 'Fast Bhopal & MP Dispatch',
+        description:
+          'Local Bhopal presence ensures rapid hardware delivery, pre-dispatch verification, and zero logistical guesswork.',
+        icon: 'truck',
+        order: 4,
+        isActive: true,
+      },
+      {
+        id: 'proactive-amc-sla-support',
+        title: 'Proactive AMC & SLA Support',
+        description:
+          'Scheduled preventive maintenance and fast fault resolution so your critical systems remain online.',
+        icon: 'clock',
+        order: 5,
+        isActive: true,
+      },
+      {
+        id: 'transparent-b2b-pricing',
+        title: 'Transparent B2B Pricing',
+        description:
+          'Competitive volume pricing, clean GST invoices, and honest technical recommendations tailored to your exact workload.',
+        icon: 'shield-alert',
+        order: 6,
+        isActive: true,
+      },
+    ],
+  },
+  headerSection: {
+    showTopBar: true,
+    locationText: 'Bhopal, Madhya Pradesh, India',
+    showLocation: true,
+    contactEmail: 'info@itsolutionzonebpl.org',
+    showEmail: true,
+    announcementText: 'GeM & Corporate IT Supply Partner',
+    showAnnouncement: true,
+    showPhone: true,
+    topBarTheme: 'primary',
+    logoUrl: '/uploads/img-1797680506585-df4d7689c8b3.png',
+    showLogo: true,
+    companyName: 'IT SOLUTION ZONE BHOPAL',
+    tagline: 'Bhopal, Madhya Pradesh',
+    showTagline: true,
+    headerBackground: 'glass-white',
+    stickyHeader: true,
+    navLinks: [
+      { id: 'nav-home', label: 'Home', url: '/', order: 1, isActive: true },
+      { id: 'nav-products', label: 'Products', url: '/products', order: 2, isActive: true },
+      { id: 'nav-services', label: 'Services', url: '/services', order: 3, isActive: true },
+      { id: 'nav-about', label: 'About Us', url: '/about', order: 4, isActive: true },
+      { id: 'nav-contact', label: 'Contact Us', url: '/contact', order: 5, isActive: true },
+    ],
+    ctaText: 'Get Quote',
+    ctaLink: '/contact',
+    showCta: true,
+  },
+};
+
+const SiteSettingsContext = createContext({
+  settings: DEFAULT_SETTINGS,
+  loading: true,
+  categories: [],
+  categoriesLoading: true,
+  categoriesError: '',
+  refreshSettings: async () => {},
+  refreshCategories: async () => {},
+});
+
+export function useSiteSettings() {
+  return useContext(SiteSettingsContext);
+}
+
+export function SiteSettingsProvider({ children }) {
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [loading, setLoading] = useState(true);
+  const [categories, setCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState('');
+
+  const fetchSettings = useCallback(async () => {
+    try {
+      const response = await apiClient.get('/settings');
+      const payload = response.data?.data;
+      if (payload) {
+        setSettings((prev) => ({
+          ...prev,
+          ...payload,
+          heroImage: payload.heroImage !== undefined ? payload.heroImage : prev.heroImage,
+          heroStats:
+            Array.isArray(payload.heroStats) && payload.heroStats.length === 3
+              ? payload.heroStats
+              : prev.heroStats,
+          heroFeatures:
+            Array.isArray(payload.heroFeatures) && payload.heroFeatures.length === 4
+              ? payload.heroFeatures
+              : prev.heroFeatures,
+          socialLinks: {
+            ...prev.socialLinks,
+            ...(payload.socialLinks || {}),
+          },
+          partners:
+            Array.isArray(payload.partners) && payload.partners.length > 0
+              ? payload.partners
+              : prev.partners,
+          industriesSection:
+            payload.industriesSection && Array.isArray(payload.industriesSection.cards)
+              ? payload.industriesSection
+              : prev.industriesSection,
+          whyChooseUsSection:
+            payload.whyChooseUsSection && Array.isArray(payload.whyChooseUsSection.cards)
+              ? payload.whyChooseUsSection
+              : prev.whyChooseUsSection,
+          headerSection:
+            payload.headerSection && Array.isArray(payload.headerSection.navLinks)
+              ? payload.headerSection
+              : prev.headerSection,
+        }));
+      }
+    } catch (error) {
+      // Keep graceful defaults when offline or initializing
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const fetchCategories = useCallback(async () => {
+    setCategoriesLoading(true);
+    setCategoriesError('');
+    try {
+      const res = await apiClient.get('/categories', { params: { activeOnly: 'true' } });
+      setCategories(Array.isArray(res.data?.data) ? res.data.data : []);
+    } catch (error) {
+      setCategoriesError('Unable to load product categories.');
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchSettings();
+    fetchCategories();
+  }, [fetchSettings, fetchCategories]);
+
+  return (
+    <SiteSettingsContext.Provider
+      value={{
+        settings,
+        loading,
+        categories,
+        categoriesLoading,
+        categoriesError,
+        refreshSettings: fetchSettings,
+        refreshCategories: fetchCategories,
+      }}
+    >
+      {children}
+    </SiteSettingsContext.Provider>
+  );
+}

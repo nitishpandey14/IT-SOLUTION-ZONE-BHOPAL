@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 72" fill="none">
+  <rect x="14" y="18" width="36" height="36" rx="9" fill="#0C2340"/>
+  <path d="M23 41C23 35.5 27.5 31 33 31H41" stroke="#38BDF8" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M23 45C25.5 38 32 37 41 37" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="41" cy="31" r="2.5" fill="#38BDF8"/>
+  <text x="60" y="42" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="21" letter-spacing="0.5" fill="#0C2340">SYRO<tspan fill="#0284C7">TECH</tspan></text>
+</svg>

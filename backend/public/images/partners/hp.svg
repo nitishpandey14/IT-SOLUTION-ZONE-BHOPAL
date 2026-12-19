@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 72" fill="none">
+  <circle cx="52" cy="36" r="24" fill="#0096D6"/>
+  <path d="M44.5 14L38.2 52H43.4L47.3 28.5H52.5L48.6 52H53.8L58.1 26.5C58.6 23.6 56.7 21.5 53.7 21.5H48.5L49.8 14H44.5Z" fill="#FFFFFF"/>
+  <path d="M62.5 21.5H57.3L51.2 58H56.4L58.9 43.2H64.1C67.1 43.2 69.3 41.1 69.8 38.2L71.9 26.5C72.4 23.6 70.5 21.5 67.5 21.5H62.5ZM65.1 37.9C64.9 38.7 64.2 39.2 63.3 39.2H59.6L61.7 26.5H65.4C66.3 26.5 66.8 27 66.6 27.8L65.1 37.9Z" fill="#FFFFFF"/>
+  <text x="90" y="42" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="22" fill="#0F172A">HP</text>
+</svg>
