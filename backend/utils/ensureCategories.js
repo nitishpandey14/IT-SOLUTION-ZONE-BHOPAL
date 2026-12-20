@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const Category = require('../models/Category');
 const Partner = require('../models/Partner');
 const Service = require('../models/Service');
@@ -397,6 +399,36 @@ async function ensureDefaultHomepageSectionsOnce() {
   return { skipped: false, updated };
 }
 
+async function ensureLocalMediaInDatabase() {
+  const uploadsDir = path.join(__dirname, '..', 'uploads');
+  if (!fs.existsSync(uploadsDir)) {
+    return { migrated: 0 };
+  }
+
+  const candidates = await Media.find({
+    storageType: 'local',
+    $or: [{ data: { $exists: false } }, { data: null }],
+  }).select('+data filename mimeType url');
+
+  let migrated = 0;
+  for (const media of candidates) {
+    if (!media.filename) continue;
+    const localPath = path.join(uploadsDir, path.basename(media.filename));
+    if (!fs.existsSync(localPath)) continue;
+
+    const buffer = fs.readFileSync(localPath);
+    if (!buffer || buffer.length === 0) continue;
+
+    media.data = buffer;
+    media.size = media.size || buffer.length;
+    media.storageType = 'mongodb';
+    await media.save();
+    migrated += 1;
+  }
+
+  return { migrated };
+}
+
 module.exports = {
   DEFAULT_WEBSITE_CATEGORIES,
   DEFAULT_WEBSITE_PARTNERS,
@@ -405,4 +437,5 @@ module.exports = {
   ensureDefaultPartnersOnce,
   ensureDefaultServicesOnce,
   ensureDefaultHomepageSectionsOnce,
+  ensureLocalMediaInDatabase,
 };

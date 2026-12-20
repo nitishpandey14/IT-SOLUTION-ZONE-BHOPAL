@@ -6,6 +6,7 @@ const fs = require('fs');
 
 const { apiLimiter } = require('./middleware/rateLimiters');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+const imageController = require('./controllers/imageController');
 const apiRoutes = require('./routes/api');
 
 function buildAllowedOrigins() {
@@ -60,6 +61,7 @@ fs.mkdirSync(uploadsDir, { recursive: true });
 fs.mkdirSync(publicImagesDir, { recursive: true });
 
 app.use('/uploads', express.static(uploadsDir));
+app.get('/uploads/:filename', imageController.serveUploadFallback);
 app.use('/images', express.static(publicImagesDir));
 
 app.get('/', (req, res) => {

@@ -75,6 +75,7 @@ router.put('/enquiries/:id/status', ...adminOnly, enquiryController.updateEnquir
 router.delete('/enquiries/:id', ...adminOnly, enquiryController.deleteEnquiry);
 
 // Image Upload & Media Library
+router.get('/images/:id/file', imageController.getImageFile);
 router.get('/images', ...adminOnly, imageController.getAllImages);
 router.post('/images', ...adminOnly, imageController.registerExternalImage);
 router.post(

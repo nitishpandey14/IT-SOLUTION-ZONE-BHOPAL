@@ -5,6 +5,7 @@ const isTestEnv = process.env.NODE_ENV === 'test';
 exports.apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isTestEnv ? 5000 : 300,
+  skip: (req) => req.method === 'GET' && /\/images\/[^/]+\/file$/.test(req.path),
   standardHeaders: true,
   legacyHeaders: false,
   message: {

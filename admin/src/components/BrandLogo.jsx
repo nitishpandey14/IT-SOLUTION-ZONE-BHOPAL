@@ -13,7 +13,7 @@ function notifyListeners(nextUrl) {
 
 export async function refreshBrandLogo() {
   try {
-    const res = await apiClient.get('/settings');
+    const res = await apiClient.get('/settings', { params: { _t: Date.now() } });
     const url = res.data?.data?.headerSection?.logoUrl;
     cachedLogoUrl = url && String(url).trim() ? String(url).trim() : '';
     notifyListeners(cachedLogoUrl);

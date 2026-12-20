@@ -52,13 +52,26 @@ export function resolveMediaUrl(url, fallback = '') {
   if (!url || typeof url !== 'string') return fallback;
   const trimmed = url.trim();
   if (!trimmed) return fallback;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:')
+  ) {
     return trimmed;
   }
-  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/images/')) {
-    return `${BACKEND_ORIGIN}${trimmed}`;
+  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (normalized === '/images/company-logo.png' || normalized.startsWith('/favicon')) {
+    return normalized;
   }
-  return trimmed.startsWith('/') ? `${BACKEND_ORIGIN}${trimmed}` : `${BACKEND_ORIGIN}/${trimmed}`;
+  if (
+    normalized.startsWith('/uploads/') ||
+    normalized.startsWith('/api/') ||
+    normalized.startsWith('/images/')
+  ) {
+    return `${BACKEND_ORIGIN}${normalized}`;
+  }
+  return `${BACKEND_ORIGIN}${normalized}`;
 }
 
 export default apiClient;

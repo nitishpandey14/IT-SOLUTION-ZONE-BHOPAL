@@ -22,11 +22,17 @@ export function resolveMediaUrl(url, fallback = '/images/products/laptop.jpg') {
   if (!url || typeof url !== 'string') return fallback;
   const trimmed = url.trim();
   if (!trimmed) return fallback;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:')
+  ) {
     return trimmed;
   }
-  if (trimmed.startsWith('/uploads/')) {
-    return `${BACKEND_ORIGIN}${trimmed}`;
+  const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (normalized.startsWith('/uploads/') || normalized.startsWith('/api/')) {
+    return `${BACKEND_ORIGIN}${normalized}`;
   }
   if (trimmed.startsWith('/')) {
     return trimmed;

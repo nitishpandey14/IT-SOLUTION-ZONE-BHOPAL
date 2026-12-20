@@ -190,7 +190,7 @@ const DEFAULT_SETTINGS = {
     showAnnouncement: true,
     showPhone: true,
     topBarTheme: 'primary',
-    logoUrl: '/uploads/img-1797680506585-df4d7689c8b3.png',
+    logoUrl: '',
     showLogo: true,
     companyName: 'IT SOLUTION ZONE BHOPAL',
     tagline: 'Bhopal, Madhya Pradesh',
@@ -265,8 +265,14 @@ export function SiteSettingsProvider({ children }) {
               ? payload.whyChooseUsSection
               : prev.whyChooseUsSection,
           headerSection:
-            payload.headerSection && Array.isArray(payload.headerSection.navLinks)
-              ? payload.headerSection
+            payload.headerSection && typeof payload.headerSection === 'object'
+              ? {
+                  ...prev.headerSection,
+                  ...payload.headerSection,
+                  navLinks: Array.isArray(payload.headerSection.navLinks)
+                    ? payload.headerSection.navLinks
+                    : prev.headerSection.navLinks,
+                }
               : prev.headerSection,
         }));
       }

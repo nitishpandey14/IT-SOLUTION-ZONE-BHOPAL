@@ -44,9 +44,10 @@ export default function ImagePickerModal({ onSelect, onClose, category = 'produc
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       const created = res.data?.data;
-      if (created) {
+      const nextUrl = res.data?.url || created?.url;
+      if (created && nextUrl) {
         setImages((prev) => [created, ...prev]);
-        onSelect(created.url);
+        onSelect(nextUrl);
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to upload image.');

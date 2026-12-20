@@ -636,6 +636,7 @@ exports.getSettings = async function (req, res, next) {
       };
     }
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     return res.status(200).json({
       status: 'success',
       data: responseData,

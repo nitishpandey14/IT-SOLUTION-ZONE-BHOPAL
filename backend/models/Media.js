@@ -32,8 +32,18 @@ const mediaSchema = new mongoose.Schema(
     },
     storageType: {
       type: String,
-      enum: ['local', 'external'],
-      default: 'local',
+      enum: ['mongodb', 'cloudinary', 'local', 'external'],
+      default: 'mongodb',
+    },
+    cloudPublicId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    data: {
+      type: Buffer,
+      select: false,
+      default: undefined,
     },
     uploadedBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -47,5 +57,6 @@ const mediaSchema = new mongoose.Schema(
 );
 
 mediaSchema.index({ category: 1, createdAt: -1 });
+mediaSchema.index({ filename: 1 });
 
 module.exports = mongoose.model('Media', mediaSchema);

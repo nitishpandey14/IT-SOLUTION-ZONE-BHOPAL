@@ -10,6 +10,7 @@ const {
   ensureDefaultPartnersOnce,
   ensureDefaultServicesOnce,
   ensureDefaultHomepageSectionsOnce,
+  ensureLocalMediaInDatabase,
 } = require('./utils/ensureCategories');
 
 const PORT = process.env.PORT || 5000;
@@ -34,6 +35,7 @@ async function startServer() {
     await ensureDefaultPartnersOnce();
     await ensureDefaultServicesOnce();
     await ensureDefaultHomepageSectionsOnce();
+    await ensureLocalMediaInDatabase();
     app.listen(PORT, () => {
       console.log(`IT SOLUTION ZONE BHOPAL API running on port ${PORT}`);
     });

@@ -18,6 +18,7 @@ const Category = require('../models/Category');
 const Partner = require('../models/Partner');
 const Service = require('../models/Service');
 const Product = require('../models/Product');
+const Media = require('../models/Media');
 const { seedNonDestructive } = require('../../database/seed');
 const {
   ensureDefaultCategoriesOnce,
@@ -442,7 +443,7 @@ describe('IT SOLUTION ZONE BHOPAL — Full-Stack API & Database Integration Test
     assert.equal(delEnq.status, 200);
   });
 
-  it('Image upload, library listing, and file deletion work', async () => {
+  it('Image upload persists in MongoDB, serves binary without local disk, and deletes cleanly', async () => {
     const pngBuffer = Buffer.from(
       '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
       'hex'
@@ -457,20 +458,43 @@ describe('IT SOLUTION ZONE BHOPAL — Full-Stack API & Database Integration Test
 
     assert.equal(uploadRes.status, 201);
     createdImageId = uploadRes.body.data._id;
+    assert.equal(uploadRes.body.data.storageType, 'mongodb');
+    assert.equal(uploadRes.body.url, `/api/v1/images/${createdImageId}/file`);
+    assert.equal(uploadRes.body.data.url, `/api/v1/images/${createdImageId}/file`);
+    assert.equal(uploadRes.body.data.data, undefined);
+
+    // Ensure no ephemeral disk dependency was required
     uploadedFilePath = path.join(__dirname, '..', 'uploads', uploadRes.body.data.filename);
-    assert.equal(fs.existsSync(uploadedFilePath), true);
+    assert.equal(fs.existsSync(uploadedFilePath), false);
+
+    // Persistent MongoDB image endpoint serves binary bytes with proper headers
+    const serveRes = await request(app).get(uploadRes.body.url);
+    assert.equal(serveRes.status, 200);
+    assert.match(serveRes.headers['content-type'], /^image\/png/i);
+    assert.equal(serveRes.headers['cross-origin-resource-policy'], 'cross-origin');
+    assert.match(serveRes.headers['cache-control'], /max-age=31536000/);
+    assert.deepEqual(Buffer.from(serveRes.body), pngBuffer);
+
+    // Legacy /uploads/:filename URL also falls back to MongoDB Media record cleanly
+    const legacyRes = await request(app).get(`/uploads/${uploadRes.body.data.filename}`);
+    assert.equal(legacyRes.status, 200);
+    assert.deepEqual(Buffer.from(legacyRes.body), pngBuffer);
 
     const listImages = await request(app)
       .get('/api/v1/images')
       .set('Authorization', `Bearer ${authToken}`);
     assert.equal(listImages.status, 200);
-    assert.ok(listImages.body.data.some((img) => img._id === createdImageId));
+    const listedItem = listImages.body.data.find((img) => img._id === createdImageId);
+    assert.ok(listedItem);
+    assert.equal(listedItem.data, undefined);
 
     const delImage = await request(app)
       .delete(`/api/v1/images/${createdImageId}`)
       .set('Authorization', `Bearer ${authToken}`);
     assert.equal(delImage.status, 200);
-    assert.equal(fs.existsSync(uploadedFilePath), false);
+
+    const afterDeleteRes = await request(app).get(uploadRes.body.url);
+    assert.equal(afterDeleteRes.status, 404);
   });
 
   it('Settings, Partners CRUD, and Dashboard stats return real MongoDB values', async () => {
@@ -1034,6 +1058,7 @@ describe('IT SOLUTION ZONE BHOPAL — Full-Stack API & Database Integration Test
     // Public API reflects published header and filters out inactive nav link ("About Us")
     const publicAfterPub = await request(app).get('/api/v1/settings');
     assert.equal(publicAfterPub.status, 200);
+    assert.match(publicAfterPub.headers['cache-control'] || '', /no-store/i);
     const pubH = publicAfterPub.body.data.headerSection;
     assert.equal(pubH.locationText, 'MP Nagar Zone II, Bhopal');
     assert.equal(pubH.contactEmail, 'sales@itsolutionzonebpl.org');
@@ -1048,6 +1073,42 @@ describe('IT SOLUTION ZONE BHOPAL — Full-Stack API & Database Integration Test
     assert.equal(pubH.navLinks[0].label, 'Hardware Catalog');
     assert.equal(pubH.navLinks[4].label, 'GeM Support');
     assert.equal(pubH.navLinks.some((l) => l.label === 'About Us'), false);
+
+    // Upload a persistent company logo and publish it to WebsiteSettings.headerSection.logoUrl
+    const logoPng = Buffer.from(
+      '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
+      'hex'
+    );
+    const uploadedLogo = await request(app)
+      .post('/api/v1/images/upload')
+      .set('Authorization', `Bearer ${authToken}`)
+      .field('category', 'general')
+      .field('alt', 'Company Logo')
+      .attach('image', logoPng, 'company-logo.png');
+    assert.equal(uploadedLogo.status, 201);
+    const persistedLogoUrl = uploadedLogo.body.url;
+    assert.match(persistedLogoUrl, /^\/api\/v1\/images\/[a-f0-9]+\/file$/);
+
+    const publishUploadedLogo = await request(app)
+      .put('/api/v1/settings')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({
+        headerAction: 'publish',
+        headerSection: { ...draftHeaderPayload, logoUrl: persistedLogoUrl, showLogo: true },
+      });
+    assert.equal(publishUploadedLogo.status, 200);
+
+    const reloadedPublic = await request(app).get('/api/v1/settings');
+    assert.equal(reloadedPublic.status, 200);
+    assert.equal(reloadedPublic.body.data.headerSection.logoUrl, persistedLogoUrl);
+    const logoBytesRes = await request(app).get(reloadedPublic.body.data.headerSection.logoUrl);
+    assert.equal(logoBytesRes.status, 200);
+    assert.deepEqual(Buffer.from(logoBytesRes.body), logoPng);
+
+    // Ensure Media document exists in MongoDB with binary buffer intact
+    const mediaRecord = await Media.findById(uploadedLogo.body.data._id).select('+data');
+    assert.ok(mediaRecord);
+    assert.ok(Buffer.isBuffer(mediaRecord.data));
 
     // Admin view retains inactive link so it can be re-enabled
     const adminAfterPub = await request(app)

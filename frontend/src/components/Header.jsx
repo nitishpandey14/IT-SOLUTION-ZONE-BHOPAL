@@ -54,7 +54,7 @@ export default function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const location = useLocation();
-  const { settings } = useSiteSettings();
+  const { settings, loading } = useSiteSettings();
 
   const header = settings.headerSection || {};
   const navigation = (Array.isArray(header.navLinks) ? header.navLinks : [])
@@ -149,7 +149,12 @@ export default function Header() {
             aria-label={companyName}
             className="inline-flex items-center flex-shrink-0 focus:outline-none"
           >
-            {showFullLogo ? (
+            {loading && !resolvedLogoSrc ? (
+              <span
+                className="inline-block h-10 sm:h-11 md:h-12 w-40 sm:w-48 rounded-lg bg-slate-100 animate-pulse"
+                aria-label="Loading logo"
+              />
+            ) : showFullLogo ? (
               <img
                 src={resolvedLogoSrc}
                 alt={companyName}

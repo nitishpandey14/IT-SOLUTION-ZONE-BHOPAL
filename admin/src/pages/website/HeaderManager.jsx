@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   PanelTop,
   Plus,
@@ -14,6 +14,7 @@ import {
   Eye,
   EyeOff,
   Image as ImageIcon,
+  Upload,
   MapPin,
   Mail,
   ShieldCheck,
@@ -163,11 +164,14 @@ export default function HeaderManager() {
   const [localDirty, setLocalDirty] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingAction, setSavingAction] = useState('');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [previewLogoError, setPreviewLogoError] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [showPicker, setShowPicker] = useState(false);
   const [showPreview, setShowPreview] = useState(true);
   const [previewMobileOpen, setPreviewMobileOpen] = useState(false);
+  const logoInputRef = useRef(null);
 
   const [newNavLabel, setNewNavLabel] = useState('');
   const [newNavUrl, setNewNavUrl] = useState('');
@@ -176,7 +180,9 @@ export default function HeaderManager() {
     setLoading(true);
     setError('');
     try {
-      const res = await apiClient.get('/settings', { params: { includeDraft: 'true' } });
+      const res = await apiClient.get('/settings', {
+        params: { includeDraft: 'true', _t: Date.now() },
+      });
       const data = res.data?.data;
       if (data) {
         const hasDraft = Boolean(data.headerDraft?.hasUnpublishedChanges);
@@ -203,6 +209,50 @@ export default function HeaderManager() {
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setLocalDirty(true);
+  };
+
+  const handleDirectLogoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Logo file must be 5 MB or smaller.');
+      return;
+    }
+
+    setError('');
+    setSuccess('');
+    setUploadingLogo(true);
+    try {
+      const payload = new FormData();
+      payload.append('image', file);
+      payload.append('category', 'general');
+      payload.append('alt', form.companyName?.trim() || 'IT SOLUTION ZONE BHOPAL Logo');
+
+      const res = await apiClient.post('/images/upload', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const nextUrl = res.data?.url || res.data?.data?.url;
+      if (!nextUrl) {
+        throw new Error('Upload succeeded but no persistent logo URL was returned.');
+      }
+
+      setPreviewLogoError(false);
+      setForm((prev) => ({
+        ...prev,
+        logoUrl: nextUrl,
+        showLogo: true,
+      }));
+      setLocalDirty(true);
+      setSuccess(
+        'Logo uploaded to persistent storage! Click "Publish Live" or "Save Draft" to persist changes.'
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Failed to upload company logo.');
+    } finally {
+      setUploadingLogo(false);
+    }
   };
 
   const handleNavChange = (index, key, value) => {
@@ -441,6 +491,10 @@ export default function HeaderManager() {
   const visibleNavLinks = form.navLinks.filter((l) => l.isActive !== false);
   const resolvedLogoSrc = form.logoUrl?.trim() ? resolveMediaUrl(form.logoUrl, '') : '';
 
+  useEffect(() => {
+    setPreviewLogoError(false);
+  }, [resolvedLogoSrc]);
+
   return (
     <div className="space-y-6">
       {/* Status & Actions Header */}
@@ -577,10 +631,11 @@ export default function HeaderManager() {
             <div className="px-4 sm:px-6">
               <div className="flex items-center justify-between h-16">
                 <div className="inline-flex items-center flex-shrink-0">
-                  {form.showLogo && resolvedLogoSrc ? (
+                  {form.showLogo && resolvedLogoSrc && !previewLogoError ? (
                     <img
                       src={resolvedLogoSrc}
                       alt={form.companyName}
+                      onError={() => setPreviewLogoError(true)}
                       className="h-10 sm:h-11 w-auto max-w-[220px] object-contain block"
                     />
                   ) : (
@@ -788,10 +843,11 @@ export default function HeaderManager() {
 
             <div className="space-y-3">
               <div className="bg-white border border-slate-200 rounded-lg px-4 py-3 flex items-center justify-center min-h-[72px]">
-                {resolvedLogoSrc ? (
+                {resolvedLogoSrc && !previewLogoError ? (
                   <img
                     src={resolvedLogoSrc}
                     alt={form.companyName}
+                    onError={() => setPreviewLogoError(true)}
                     className="max-h-14 w-auto max-w-full object-contain block"
                   />
                 ) : (
@@ -801,14 +857,35 @@ export default function HeaderManager() {
                 )}
               </div>
 
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                onChange={handleDirectLogoUpload}
+                className="hidden"
+              />
+
               <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => logoInputRef.current?.click()}
+                  disabled={uploadingLogo}
+                  className="admin-btn-primary text-xs px-3.5 py-2"
+                >
+                  {uploadingLogo ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4" />
+                  )}
+                  {uploadingLogo ? 'Uploading...' : 'Upload Logo'}
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowPicker(true)}
                   className="admin-btn-secondary flex-1 text-xs px-3.5 py-2"
                 >
                   <ImageIcon className="w-4 h-4 text-accent" />
-                  Select Logo from Image Manager
+                  Image Manager
                 </button>
                 {form.logoUrl && (
                   <button
@@ -823,10 +900,22 @@ export default function HeaderManager() {
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-500">
+            {previewLogoError && resolvedLogoSrc && (
+              <p className="text-[11px] font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                Unable to load the current logo URL. Upload a new logo or select an image from Image Manager.
+              </p>
+            )}
+
+            {(localDirty || meta.hasUnpublishedChanges) && form.logoUrl && (
+              <p className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                Publish or Save Draft to persist changes across Admin Panel and the public website.
+              </p>
+            )}
+
+            <p className="text-[11px] text-slate-500 break-all">
               {form.logoUrl
-                ? `Displaying full original logo at native proportions (${form.logoUrl}).`
-                : 'No logo selected. Select your full original logo from Image Manager.'}
+                ? `Saved path: ${form.logoUrl}`
+                : 'No logo selected. Upload a logo or choose from Image Manager.'}
             </p>
           </div>
 
@@ -1099,9 +1188,15 @@ export default function HeaderManager() {
         <ImagePickerModal
           category="general"
           onSelect={(url) => {
-            updateField('logoUrl', url);
+            setPreviewLogoError(false);
+            setForm((prev) => ({
+              ...prev,
+              logoUrl: url,
+              showLogo: true,
+            }));
+            setLocalDirty(true);
             setShowPicker(false);
-            setSuccess('Selected company logo from Image Manager. Save Draft or Publish to apply.');
+            setSuccess('Selected company logo from Image Manager. Save Draft or Publish Live to apply.');
           }}
           onClose={() => setShowPicker(false)}
         />
