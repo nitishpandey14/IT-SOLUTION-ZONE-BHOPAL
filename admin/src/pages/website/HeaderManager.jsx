@@ -206,6 +206,12 @@ export default function HeaderManager() {
     loadHeader();
   }, [loadHeader]);
 
+  const resolvedLogoSrc = form.logoUrl?.trim() ? resolveMediaUrl(form.logoUrl, '') : '';
+
+  useEffect(() => {
+    setPreviewLogoError(false);
+  }, [resolvedLogoSrc]);
+
   const updateField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setLocalDirty(true);
@@ -489,11 +495,6 @@ export default function HeaderManager() {
   const activeHeaderBg =
     HEADER_BG_OPTIONS.find((b) => b.key === form.headerBackground) || HEADER_BG_OPTIONS[0];
   const visibleNavLinks = form.navLinks.filter((l) => l.isActive !== false);
-  const resolvedLogoSrc = form.logoUrl?.trim() ? resolveMediaUrl(form.logoUrl, '') : '';
-
-  useEffect(() => {
-    setPreviewLogoError(false);
-  }, [resolvedLogoSrc]);
 
   return (
     <div className="space-y-6">
