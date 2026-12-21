@@ -9,6 +9,7 @@ const Enquiry = require('../models/Enquiry');
 const Service = require('../models/Service');
 const Media = require('../models/Media');
 const { ensureDefaultHomepageSectionsOnce } = require('../utils/ensureCategories');
+const { invalidatePublicCache, sendPublicCachedJson } = require('../utils/publicCache');
 
 const SETTINGS_FIELDS = [
   'companyName',
@@ -562,7 +563,68 @@ function validateHeaderPayload(rawInput, existingHeader, { strict }) {
 
 exports.getSettings = async function (req, res, next) {
   try {
-    let settings = await WebsiteSettings.findOne();
+    const includeDraft =
+      req.query.includeDraft === 'true' && (await isAuthenticatedAdminRequest(req));
+
+    const buildPublicSettingsPayload = async () => {
+      let settings = await WebsiteSettings.findOne().lean();
+      if (
+        !settings ||
+        !settings.industriesSeeded ||
+        !settings.whyChooseUsSeeded ||
+        !settings.headerSeeded
+      ) {
+        await ensureDefaultHomepageSectionsOnce();
+        settings = await WebsiteSettings.findOne().lean();
+      }
+
+      const partners = await Partner.find({ isActive: { $ne: false } })
+        .sort({ order: 1, createdAt: 1 })
+        .lean();
+      const publishedHero = extractPublishedHero(settings);
+
+      const publishedIndustries = normalizeSectionCards(
+        settings.industriesSection,
+        WebsiteSettings.DEFAULT_INDUSTRIES_SECTION,
+        { hasSubtitle: true, hasFeatures: true, activeOnly: true, defaultIcon: 'building2' }
+      );
+      const publishedWhyChooseUs = normalizeSectionCards(
+        settings.whyChooseUsSection,
+        WebsiteSettings.DEFAULT_WHY_CHOOSE_US_SECTION,
+        { hasSubtitle: false, hasFeatures: false, activeOnly: true, defaultIcon: 'badge-check' }
+      );
+      const publishedHeader = normalizeHeaderSection(settings.headerSection, {
+        activeLinksOnly: true,
+      });
+
+      const responseData = {
+        ...settings,
+        ...publishedHero,
+        industriesSection: publishedIndustries,
+        whyChooseUsSection: publishedWhyChooseUs,
+        headerSection: publishedHeader,
+        partners,
+      };
+
+      delete responseData.heroDraft;
+      delete responseData.industriesDraft;
+      delete responseData.whyChooseUsDraft;
+      delete responseData.headerDraft;
+
+      return {
+        status: 'success',
+        data: responseData,
+      };
+    };
+
+    if (!includeDraft) {
+      return await sendPublicCachedJson(req, res, {
+        cacheKey: 'settings:public',
+        loaderFn: buildPublicSettingsPayload,
+      });
+    }
+
+    let settings = await WebsiteSettings.findOne().lean();
     if (
       !settings ||
       !settings.industriesSeeded ||
@@ -570,71 +632,61 @@ exports.getSettings = async function (req, res, next) {
       !settings.headerSeeded
     ) {
       await ensureDefaultHomepageSectionsOnce();
-      settings = await WebsiteSettings.findOne();
+      settings = await WebsiteSettings.findOne().lean();
     }
 
-    const partners = await Partner.find({ isActive: { $ne: false } }).sort({ order: 1, createdAt: 1 });
-    const raw = settings.toObject();
-    const publishedHero = extractPublishedHero(raw);
-
-    const includeDraft =
-      req.query.includeDraft === 'true' && (await isAuthenticatedAdminRequest(req));
+    const partners = await Partner.find({ isActive: { $ne: false } })
+      .sort({ order: 1, createdAt: 1 })
+      .lean();
+    const publishedHero = extractPublishedHero(settings);
 
     const publishedIndustries = normalizeSectionCards(
-      raw.industriesSection,
+      settings.industriesSection,
       WebsiteSettings.DEFAULT_INDUSTRIES_SECTION,
-      { hasSubtitle: true, hasFeatures: true, activeOnly: !includeDraft, defaultIcon: 'building2' }
+      { hasSubtitle: true, hasFeatures: true, activeOnly: false, defaultIcon: 'building2' }
     );
     const publishedWhyChooseUs = normalizeSectionCards(
-      raw.whyChooseUsSection,
+      settings.whyChooseUsSection,
       WebsiteSettings.DEFAULT_WHY_CHOOSE_US_SECTION,
-      { hasSubtitle: false, hasFeatures: false, activeOnly: !includeDraft, defaultIcon: 'badge-check' }
+      { hasSubtitle: false, hasFeatures: false, activeOnly: false, defaultIcon: 'badge-check' }
     );
-    const publishedHeader = normalizeHeaderSection(raw.headerSection, {
-      activeLinksOnly: !includeDraft,
+    const publishedHeader = normalizeHeaderSection(settings.headerSection, {
+      activeLinksOnly: false,
     });
 
     const responseData = {
-      ...raw,
+      ...settings,
       ...publishedHero,
       industriesSection: publishedIndustries,
       whyChooseUsSection: publishedWhyChooseUs,
       headerSection: publishedHeader,
       partners,
-    };
-
-    if (!includeDraft) {
-      delete responseData.heroDraft;
-      delete responseData.industriesDraft;
-      delete responseData.whyChooseUsDraft;
-      delete responseData.headerDraft;
-    } else {
-      responseData.industriesDraft = {
-        hasUnpublishedChanges: Boolean(raw.industriesDraft?.hasUnpublishedChanges),
-        updatedAt: raw.industriesDraft?.updatedAt || null,
+      industriesDraft: {
+        hasUnpublishedChanges: Boolean(settings.industriesDraft?.hasUnpublishedChanges),
+        updatedAt: settings.industriesDraft?.updatedAt || null,
         ...normalizeSectionCards(
-          raw.industriesDraft || raw.industriesSection,
+          settings.industriesDraft || settings.industriesSection,
           WebsiteSettings.DEFAULT_INDUSTRIES_SECTION,
           { hasSubtitle: true, hasFeatures: true, activeOnly: false, defaultIcon: 'building2' }
         ),
-      };
-      responseData.whyChooseUsDraft = {
-        hasUnpublishedChanges: Boolean(raw.whyChooseUsDraft?.hasUnpublishedChanges),
-        updatedAt: raw.whyChooseUsDraft?.updatedAt || null,
+      },
+      whyChooseUsDraft: {
+        hasUnpublishedChanges: Boolean(settings.whyChooseUsDraft?.hasUnpublishedChanges),
+        updatedAt: settings.whyChooseUsDraft?.updatedAt || null,
         ...normalizeSectionCards(
-          raw.whyChooseUsDraft || raw.whyChooseUsSection,
+          settings.whyChooseUsDraft || settings.whyChooseUsSection,
           WebsiteSettings.DEFAULT_WHY_CHOOSE_US_SECTION,
           { hasSubtitle: false, hasFeatures: false, activeOnly: false, defaultIcon: 'badge-check' }
         ),
-      };
-      responseData.headerDraft = {
-        hasUnpublishedChanges: Boolean(raw.headerDraft?.hasUnpublishedChanges),
-        updatedAt: raw.headerDraft?.updatedAt || null,
-        ...normalizeHeaderSection(raw.headerDraft || raw.headerSection, {
+      },
+      headerDraft: {
+        hasUnpublishedChanges: Boolean(settings.headerDraft?.hasUnpublishedChanges),
+        updatedAt: settings.headerDraft?.updatedAt || null,
+        ...normalizeHeaderSection(settings.headerDraft || settings.headerSection, {
           activeLinksOnly: false,
         }),
-      };
-    }
+      },
+    };
 
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     return res.status(200).json({
@@ -805,6 +857,7 @@ exports.updateSettings = async function (req, res, next) {
 
         if (action === 'publish') {
           await settings.save();
+          invalidatePublicCache();
           return res.status(200).json({
             status: 'success',
             message: `${config.label} published successfully to the live website!`,
@@ -889,6 +942,7 @@ exports.updateSettings = async function (req, res, next) {
 
       if (headerAction === 'publish') {
         await settings.save();
+        invalidatePublicCache();
         return res.status(200).json({
           status: 'success',
           message: 'Header configuration published successfully to the live website!',
@@ -904,6 +958,7 @@ exports.updateSettings = async function (req, res, next) {
     }
 
     await settings.save();
+    invalidatePublicCache();
 
     return res.status(200).json({
       status: 'success',
@@ -976,8 +1031,25 @@ function escapeRegex(value = '') {
 
 exports.getPartners = async function (req, res, next) {
   try {
-    const filter = req.query.activeOnly === 'false' ? {} : { isActive: { $ne: false } };
-    const partners = await Partner.find(filter).sort({ order: 1, createdAt: 1 });
+    const activeOnly = req.query.activeOnly !== 'false';
+    if (activeOnly) {
+      return await sendPublicCachedJson(req, res, {
+        cacheKey: 'partners:active',
+        loaderFn: async () => {
+          const partners = await Partner.find({ isActive: { $ne: false } })
+            .sort({ order: 1, createdAt: 1 })
+            .lean();
+          return {
+            status: 'success',
+            results: partners.length,
+            data: partners,
+          };
+        },
+      });
+    }
+
+    const partners = await Partner.find({}).sort({ order: 1, createdAt: 1 }).lean();
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     return res.status(200).json({
       status: 'success',
       results: partners.length,
@@ -1029,6 +1101,8 @@ exports.createPartner = async function (req, res, next) {
       order: Number.isFinite(orderValue) ? orderValue : 0,
       isActive: req.body.isActive !== undefined ? Boolean(req.body.isActive) : true,
     });
+
+    invalidatePublicCache();
 
     return res.status(201).json({
       status: 'success',
@@ -1097,6 +1171,7 @@ exports.updatePartner = async function (req, res, next) {
     }
 
     await partner.save();
+    invalidatePublicCache();
     return res.status(200).json({ status: 'success', data: partner });
   } catch (error) {
     return next(error);
@@ -1109,6 +1184,7 @@ exports.deletePartner = async function (req, res, next) {
     if (!partner) {
       return res.status(404).json({ status: 'error', message: 'Partner not found.' });
     }
+    invalidatePublicCache();
     return res.status(200).json({ status: 'success', message: 'Partner deleted successfully.' });
   } catch (error) {
     return next(error);

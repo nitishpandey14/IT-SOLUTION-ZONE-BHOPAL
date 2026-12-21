@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 
 const { apiLimiter } = require('./middleware/rateLimiters');
+const { compressionMiddleware } = require('./middleware/compression');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const imageController = require('./controllers/imageController');
 const apiRoutes = require('./routes/api');
@@ -27,6 +28,9 @@ function buildAllowedOrigins() {
 
 const app = express();
 app.set('trust proxy', 1);
+app.set('etag', 'weak');
+
+app.use(compressionMiddleware());
 
 app.use(
   helmet({
@@ -48,7 +52,8 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control', 'Pragma', 'If-None-Match'],
+    exposedHeaders: ['ETag', 'Content-Length'],
   })
 );
 
@@ -60,9 +65,9 @@ const publicImagesDir = path.join(__dirname, 'public', 'images');
 fs.mkdirSync(uploadsDir, { recursive: true });
 fs.mkdirSync(publicImagesDir, { recursive: true });
 
-app.use('/uploads', express.static(uploadsDir));
+app.use('/uploads', express.static(uploadsDir, { maxAge: '30d' }));
 app.get('/uploads/:filename', imageController.serveUploadFallback);
-app.use('/images', express.static(publicImagesDir));
+app.use('/images', express.static(publicImagesDir, { maxAge: '7d' }));
 
 app.get('/', (req, res) => {
   return res.status(200).json({

@@ -1,28 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo } from 'react';
 import { RotateCcw } from 'lucide-react';
-import apiClient, { resolveMediaUrl } from '../utils/api';
+import { useSiteSettings } from '../context/SiteSettingsContext';
+import { resolveMediaUrl } from '../utils/api';
 
-export default function TrustedPartners() {
-  const [partners, setPartners] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const loadPartners = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await apiClient.get('/partners');
-      setPartners(Array.isArray(res.data?.data) ? res.data.data : []);
-    } catch (err) {
-      setError('Unable to load technology partners right now.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadPartners();
-  }, [loadPartners]);
+function TrustedPartners() {
+  const { settings, loading, settingsError, refreshSettings } = useSiteSettings();
+  const partners = Array.isArray(settings.partners) ? settings.partners : [];
+  const showSkeleton = loading && partners.length === 0;
+  const showError = !loading && Boolean(settingsError) && partners.length === 0;
 
   return (
     <section className="py-16 bg-slate-50 border-b border-slate-200/70">
@@ -39,7 +24,7 @@ export default function TrustedPartners() {
           </p>
         </div>
 
-        {loading ? (
+        {showSkeleton ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-6">
             {[1, 2, 3, 4, 5, 6].map((idx) => (
               <div
@@ -51,12 +36,12 @@ export default function TrustedPartners() {
               </div>
             ))}
           </div>
-        ) : error ? (
+        ) : showError ? (
           <div className="bg-white border border-red-200 rounded-xl p-6 text-center max-w-md mx-auto">
-            <p className="text-sm text-red-700 font-medium mb-3">{error}</p>
+            <p className="text-sm text-red-700 font-medium mb-3">{settingsError}</p>
             <button
               type="button"
-              onClick={loadPartners}
+              onClick={refreshSettings}
               className="inline-flex items-center gap-1.5 bg-primary text-white text-xs font-semibold px-4 py-2 rounded-lg hover:bg-secondary"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -76,6 +61,10 @@ export default function TrustedPartners() {
                   <img
                     src={resolveMediaUrl(partner.logo, '')}
                     alt={`${partner.name} Official Partner`}
+                    width="140"
+                    height="48"
+                    loading="lazy"
+                    decoding="async"
                     className="h-12 w-full object-contain transition-transform duration-300 group-hover:scale-105"
                   />
                   {label && (
@@ -115,3 +104,5 @@ export default function TrustedPartners() {
     </section>
   );
 }
+
+export default memo(TrustedPartners);

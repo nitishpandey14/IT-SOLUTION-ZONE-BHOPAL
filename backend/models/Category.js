@@ -49,6 +49,8 @@ const categorySchema = new mongoose.Schema(
   }
 );
 
+categorySchema.index({ isActive: 1, order: 1, name: 1 });
+
 categorySchema.pre('save', function (next) {
   if (this.name && (!this.slug || this.isModified('name'))) {
     this.slug = generateSlug(this.name);

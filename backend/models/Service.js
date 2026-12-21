@@ -61,6 +61,8 @@ const serviceSchema = new mongoose.Schema(
   }
 );
 
+serviceSchema.index({ isActive: 1, order: 1, createdAt: 1 });
+
 serviceSchema.pre('save', function (next) {
   if (this.title && (!this.slug || this.isModified('title'))) {
     this.slug = generateSlug(this.title);

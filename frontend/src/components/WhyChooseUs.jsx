@@ -1,8 +1,9 @@
+import { memo } from 'react';
 import { BadgeCheck } from 'lucide-react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { resolveSectionIcon } from '../utils/sectionIcons';
 
-export default function WhyChooseUs() {
+function WhyChooseUs() {
   const { settings } = useSiteSettings();
   const section = settings.whyChooseUsSection || {};
   const reasons = (Array.isArray(section.cards) ? section.cards : [])
@@ -50,3 +51,5 @@ export default function WhyChooseUs() {
     </section>
   );
 }
+
+export default memo(WhyChooseUs);

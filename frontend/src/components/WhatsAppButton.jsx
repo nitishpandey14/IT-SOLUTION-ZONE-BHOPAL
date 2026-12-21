@@ -1,7 +1,8 @@
+import { memo } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 
-export default function WhatsAppButton() {
+function WhatsAppButton() {
   const { settings } = useSiteSettings();
 
   if (!settings.whatsappEnabled || !settings.whatsappNumber) {
@@ -29,3 +30,5 @@ export default function WhatsAppButton() {
     </a>
   );
 }
+
+export default memo(WhatsAppButton);

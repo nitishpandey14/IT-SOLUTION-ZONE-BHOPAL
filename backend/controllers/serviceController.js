@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Service = require('../models/Service');
+const { invalidatePublicCache, sendPublicCachedJson } = require('../utils/publicCache');
 
 function escapeRegex(value = '') {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -7,13 +8,26 @@ function escapeRegex(value = '') {
 
 exports.getAllServices = async function (req, res, next) {
   try {
-    const filter = {};
-    if (req.query.activeOnly === 'true') {
-      filter.isActive = { $ne: false };
+    const activeOnly = req.query.activeOnly === 'true';
+
+    if (activeOnly) {
+      return await sendPublicCachedJson(req, res, {
+        cacheKey: 'services:active',
+        loaderFn: async () => {
+          const services = await Service.find({ isActive: { $ne: false } })
+            .sort({ order: 1, createdAt: 1 })
+            .lean();
+          return {
+            status: 'success',
+            results: services.length,
+            data: services,
+          };
+        },
+      });
     }
 
-    const services = await Service.find(filter).sort({ order: 1, createdAt: 1 });
-
+    const services = await Service.find({}).sort({ order: 1, createdAt: 1 }).lean();
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     return res.status(200).json({
       status: 'success',
       results: services.length,
@@ -41,6 +55,8 @@ exports.getService = async function (req, res, next) {
         message: 'Service not found.',
       });
     }
+
+    invalidatePublicCache();
 
     return res.status(200).json({
       status: 'success',
@@ -87,6 +103,8 @@ exports.createService = async function (req, res, next) {
       order: Number.isFinite(orderValue) ? orderValue : 0,
       isActive: req.body.isActive !== undefined ? Boolean(req.body.isActive) : true,
     });
+
+    invalidatePublicCache();
 
     return res.status(201).json({
       status: 'success',
@@ -159,6 +177,7 @@ exports.updateService = async function (req, res, next) {
     }
 
     await service.save();
+    invalidatePublicCache();
 
     return res.status(200).json({
       status: 'success',
@@ -179,6 +198,8 @@ exports.deleteService = async function (req, res, next) {
         message: 'Service not found.',
       });
     }
+
+    invalidatePublicCache();
 
     return res.status(200).json({
       status: 'success',

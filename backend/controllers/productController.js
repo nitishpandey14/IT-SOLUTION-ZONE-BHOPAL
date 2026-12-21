@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
+const { invalidatePublicCache, sendPublicCachedJson } = require('../utils/publicCache');
 
 function escapeRegex(value = '') {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -7,36 +8,12 @@ function escapeRegex(value = '') {
 
 exports.getAllProducts = async function (req, res, next) {
   try {
-    const filter = {};
-
-    if (req.query.activeOnly === 'true') {
-      filter.isActive = { $ne: false };
-    }
-
-    if (req.query.featured === 'true') {
-      filter.featured = true;
-    }
-
-    if (req.query.category && req.query.category !== 'All') {
-      const catTerm = String(req.query.category).trim();
-      filter.category = { $regex: escapeRegex(catTerm), $options: 'i' };
-    }
-
-    if (req.query.brand && req.query.brand !== 'All') {
-      filter.brand = { $regex: `^${escapeRegex(String(req.query.brand).trim())}$`, $options: 'i' };
-    }
-
-    if (req.query.search) {
-      const searchRegex = { $regex: escapeRegex(String(req.query.search).trim()), $options: 'i' };
-      filter.$or = [
-        { name: searchRegex },
-        { brand: searchRegex },
-        { category: searchRegex },
-        { sku: searchRegex },
-        { shortDescription: searchRegex },
-        { description: searchRegex },
-      ];
-    }
+    const activeOnly = req.query.activeOnly === 'true';
+    const featured = req.query.featured === 'true';
+    const fallbackLatest = req.query.fallbackLatest === 'true';
+    const categoryTerm = req.query.category && req.query.category !== 'All' ? String(req.query.category).trim() : '';
+    const brandTerm = req.query.brand && req.query.brand !== 'All' ? String(req.query.brand).trim() : '';
+    const searchTerm = req.query.search ? String(req.query.search).trim() : '';
 
     let sortSpec = { createdAt: -1 };
     if (req.query.sort === 'price_asc') sortSpec = { price: 1 };
@@ -47,19 +24,71 @@ exports.getAllProducts = async function (req, res, next) {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
     const skip = (page - 1) * limit;
 
-    const [products, total] = await Promise.all([
-      Product.find(filter).sort(sortSpec).skip(skip).limit(limit),
-      Product.countDocuments(filter),
-    ]);
+    const buildPayload = async () => {
+      const filter = {};
+      if (activeOnly) {
+        filter.isActive = { $ne: false };
+      }
+      if (featured) {
+        filter.featured = true;
+      }
+      if (categoryTerm) {
+        filter.category = { $regex: escapeRegex(categoryTerm), $options: 'i' };
+      }
+      if (brandTerm) {
+        filter.brand = { $regex: `^${escapeRegex(brandTerm)}$`, $options: 'i' };
+      }
+      if (searchTerm) {
+        const searchRegex = { $regex: escapeRegex(searchTerm), $options: 'i' };
+        filter.$or = [
+          { name: searchRegex },
+          { brand: searchRegex },
+          { category: searchRegex },
+          { sku: searchRegex },
+          { shortDescription: searchRegex },
+          { description: searchRegex },
+        ];
+      }
 
-    return res.status(200).json({
-      status: 'success',
-      results: products.length,
-      total,
-      page,
-      totalPages: Math.ceil(total / limit) || 1,
-      data: products,
-    });
+      let [products, total] = await Promise.all([
+        Product.find(filter).sort(sortSpec).skip(skip).limit(limit).lean(),
+        Product.countDocuments(filter),
+      ]);
+
+      // Collapse featured -> latest fallback into one backend roundtrip when requested
+      if (featured && fallbackLatest && products.length === 0) {
+        const fallbackFilter = { ...filter };
+        delete fallbackFilter.featured;
+        [products, total] = await Promise.all([
+          Product.find(fallbackFilter).sort(sortSpec).skip(skip).limit(limit).lean(),
+          Product.countDocuments(fallbackFilter),
+        ]);
+      }
+
+      return {
+        status: 'success',
+        results: products.length,
+        total,
+        page,
+        totalPages: Math.ceil(total / limit) || 1,
+        data: products,
+      };
+    };
+
+    const isCacheablePublicQuery = activeOnly && !searchTerm && page === 1;
+    if (isCacheablePublicQuery) {
+      const cacheKey = `products:list:${featured}:${fallbackLatest}:${categoryTerm}:${brandTerm}:${req.query.sort || 'newest'}:${limit}`;
+      return await sendPublicCachedJson(req, res, {
+        cacheKey,
+        loaderFn: buildPayload,
+      });
+    }
+
+    const payload = await buildPayload();
+    if (!activeOnly) {
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    }
+    return res.status(200).json(payload);
   } catch (error) {
     return next(error);
   }
@@ -71,10 +100,10 @@ exports.getProduct = async function (req, res, next) {
     let product = null;
 
     if (mongoose.Types.ObjectId.isValid(param)) {
-      product = await Product.findById(param);
+      product = await Product.findById(param).lean();
     }
     if (!product) {
-      product = await Product.findOne({ slug: param.toLowerCase() });
+      product = await Product.findOne({ slug: param.toLowerCase() }).lean();
     }
 
     if (!product) {
@@ -122,6 +151,7 @@ exports.createProduct = async function (req, res, next) {
     }
 
     const product = await Product.create(payload);
+    invalidatePublicCache();
 
     return res.status(201).json({
       status: 'success',
@@ -172,6 +202,8 @@ exports.updateProduct = async function (req, res, next) {
       });
     }
 
+    invalidatePublicCache();
+
     return res.status(200).json({
       status: 'success',
       data: product,
@@ -191,6 +223,8 @@ exports.deleteProduct = async function (req, res, next) {
         message: 'Product not found.',
       });
     }
+
+    invalidatePublicCache();
 
     return res.status(200).json({
       status: 'success',

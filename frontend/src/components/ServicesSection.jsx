@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Server,
@@ -16,7 +16,7 @@ import {
   CheckCircle2,
   RotateCcw,
 } from 'lucide-react';
-import apiClient from '../utils/api';
+import { useSiteSettings } from '../context/SiteSettingsContext';
 
 const ICON_COMPONENTS = {
   layers: Layers,
@@ -45,27 +45,15 @@ function getServiceIcon(service) {
   return Layers;
 }
 
-export default function ServicesSection() {
-  const [services, setServices] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const loadServices = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await apiClient.get('/services', { params: { activeOnly: 'true' } });
-      setServices(Array.isArray(res.data?.data) ? res.data.data : []);
-    } catch (err) {
-      setError('Unable to load services right now.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadServices();
-  }, [loadServices]);
+function ServicesSection() {
+  const {
+    services,
+    servicesLoading: loading,
+    servicesError: error,
+    refreshServices: loadServices,
+  } = useSiteSettings();
+  const showSkeleton = loading && services.length === 0;
+  const showError = !loading && Boolean(error) && services.length === 0;
 
   return (
     <section className="py-16 lg:py-20 bg-gradient-to-br from-navy via-primary to-secondary text-white">
@@ -91,7 +79,7 @@ export default function ServicesSection() {
           </Link>
         </div>
 
-        {loading ? (
+        {showSkeleton ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3, 4, 5, 6].map((idx) => (
               <div
@@ -104,7 +92,7 @@ export default function ServicesSection() {
               </div>
             ))}
           </div>
-        ) : error ? (
+        ) : showError ? (
           <div className="bg-white/10 border border-white/15 rounded-2xl p-8 text-center">
             <p className="text-sm text-blue-100 mb-3">{error}</p>
             <button
@@ -169,3 +157,5 @@ export default function ServicesSection() {
     </section>
   );
 }
+
+export default memo(ServicesSection);

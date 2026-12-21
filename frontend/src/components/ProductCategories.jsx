@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Laptop,
@@ -47,8 +48,10 @@ function getCategoryIcon(category) {
   return Package;
 }
 
-export default function ProductCategories() {
+function ProductCategories() {
   const { categories, categoriesLoading, categoriesError, refreshCategories } = useSiteSettings();
+  const showSkeleton = categoriesLoading && categories.length === 0;
+  const showError = !categoriesLoading && Boolean(categoriesError) && categories.length === 0;
 
   return (
     <section className="py-16 lg:py-20 bg-white">
@@ -74,7 +77,7 @@ export default function ProductCategories() {
           </Link>
         </div>
 
-        {categoriesLoading ? (
+        {showSkeleton ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3, 4, 5, 6].map((idx) => (
               <div
@@ -87,7 +90,7 @@ export default function ProductCategories() {
               </div>
             ))}
           </div>
-        ) : categoriesError ? (
+        ) : showError ? (
           <div className="bg-slate-50 border border-red-200 rounded-2xl p-8 text-center">
             <p className="text-sm text-red-700 font-medium mb-3">{categoriesError}</p>
             <button
@@ -134,6 +137,10 @@ export default function ProductCategories() {
                           <img
                             src={resolveMediaUrl(category.image, '')}
                             alt={category.name}
+                            width="56"
+                            height="48"
+                            loading="lazy"
+                            decoding="async"
                             className="max-h-full max-w-full object-contain"
                           />
                         </div>
@@ -163,3 +170,5 @@ export default function ProductCategories() {
     </section>
   );
 }
+
+export default memo(ProductCategories);

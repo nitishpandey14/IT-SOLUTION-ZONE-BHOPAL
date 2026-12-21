@@ -1,8 +1,9 @@
+import { memo } from 'react';
 import { Check, Building2 } from 'lucide-react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { resolveSectionIcon } from '../utils/sectionIcons';
 
-export default function IndustriesWeServe() {
+function IndustriesWeServe() {
   const { settings } = useSiteSettings();
   const section = settings.industriesSection || {};
   const sectors = (Array.isArray(section.cards) ? section.cards : [])
@@ -73,3 +74,5 @@ export default function IndustriesWeServe() {
     </section>
   );
 }
+
+export default memo(IndustriesWeServe);

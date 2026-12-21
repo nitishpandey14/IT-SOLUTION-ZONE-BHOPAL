@@ -134,6 +134,8 @@ export default function ProductDetails() {
                 <img
                   src={resolveMediaUrl(activeImage, fallbackImg)}
                   alt={product.name}
+                  decoding="async"
+                  fetchPriority="high"
                   onError={(e) => {
                     e.currentTarget.src = fallbackImg;
                   }}
@@ -157,6 +159,8 @@ export default function ProductDetails() {
                       <img
                         src={resolveMediaUrl(imgUrl, fallbackImg)}
                         alt={`${product.name} view ${idx + 1}`}
+                        loading="lazy"
+                        decoding="async"
                         onError={(e) => {
                           e.currentTarget.src = fallbackImg;
                         }}
@@ -336,6 +340,8 @@ export default function ProductDetails() {
                       <img
                         src={resolveMediaUrl(rel.image, relFallback)}
                         alt={rel.name}
+                        loading="lazy"
+                        decoding="async"
                         onError={(e) => {
                           e.currentTarget.src = relFallback;
                         }}

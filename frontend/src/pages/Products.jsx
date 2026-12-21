@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -12,21 +12,24 @@ import {
 } from 'lucide-react';
 import apiClient, { resolveMediaUrl } from '../utils/api';
 import { formatINR, getCategoryFallbackImage } from '../utils/helpers';
-import ProductEnquiryModal from '../components/ProductEnquiryModal';
+import { readCachedSnapshot, revalidateCachedResource } from '../utils/publicCache';
+import { useSiteSettings } from '../context/SiteSettingsContext';
+
+const ProductEnquiryModal = lazy(() => import('../components/ProductEnquiryModal'));
 
 const BRANDS = ['All', 'HP', 'Dell', 'LG', 'Syrotech', 'PeopleLink', 'ProDot'];
 
 export default function Products() {
   const { categorySlug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { categories, refreshCategories } = useSiteSettings();
 
   const initialCategory =
     searchParams.get('category') ||
     (categorySlug ? decodeURIComponent(categorySlug).replace(/-/g, ' ') : 'All');
 
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState(() => readCachedSnapshot('catalog_products') || []);
+  const [loading, setLoading] = useState(() => !readCachedSnapshot('catalog_products'));
   const [error, setError] = useState('');
 
   const [search, setSearch] = useState(searchParams.get('search') || '');
@@ -44,25 +47,36 @@ export default function Products() {
     }
   }, [categorySlug, searchParams]);
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = async (force = false) => {
+    const hasCache = Boolean(readCachedSnapshot('catalog_products'));
+    if (!hasCache) setLoading(true);
     setError('');
     try {
-      const [productsRes, categoriesRes] = await Promise.all([
-        apiClient.get('/products', { params: { activeOnly: true, limit: 200 } }),
-        apiClient.get('/categories', { params: { activeOnly: true } }),
+      const [list] = await Promise.all([
+        revalidateCachedResource(
+          'catalog_products',
+          async () => {
+            const productsRes = await apiClient.get('/products', {
+              params: { activeOnly: true, limit: 200 },
+            });
+            return Array.isArray(productsRes.data?.data) ? productsRes.data.data : [];
+          },
+          { force }
+        ),
+        force ? refreshCategories() : Promise.resolve(),
       ]);
-      setProducts(Array.isArray(productsRes.data?.data) ? productsRes.data.data : []);
-      setCategories(Array.isArray(categoriesRes.data?.data) ? categoriesRes.data.data : []);
+      setProducts(list);
     } catch (err) {
-      setError('Unable to load products catalog from the server. Please try again.');
+      if (!readCachedSnapshot('catalog_products')) {
+        setError('Unable to load products catalog from the server. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    fetchData(false);
   }, []);
 
   const categoryOptions = useMemo(() => {
@@ -257,12 +271,12 @@ export default function Products() {
               </div>
             ))}
           </div>
-        ) : error ? (
+        ) : error && products.length === 0 ? (
           <div className="bg-white border border-red-200 rounded-2xl p-10 text-center">
             <p className="text-red-700 font-medium mb-4">{error}</p>
             <button
               type="button"
-              onClick={fetchData}
+              onClick={() => fetchData(true)}
               className="inline-flex items-center gap-2 bg-primary text-white text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-secondary transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
@@ -300,6 +314,10 @@ export default function Products() {
                     <img
                       src={resolveMediaUrl(product.image, fallbackImg)}
                       alt={product.name}
+                      width="360"
+                      height="224"
+                      loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         e.currentTarget.src = fallbackImg;
                       }}
@@ -373,10 +391,12 @@ export default function Products() {
       </section>
 
       {enquiryProduct && (
-        <ProductEnquiryModal
-          product={enquiryProduct}
-          onClose={() => setEnquiryProduct(null)}
-        />
+        <Suspense fallback={null}>
+          <ProductEnquiryModal
+            product={enquiryProduct}
+            onClose={() => setEnquiryProduct(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

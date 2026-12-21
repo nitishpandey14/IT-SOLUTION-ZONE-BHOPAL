@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X, Phone, Mail, MapPin, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { resolveMediaUrl } from '../utils/api';
+
+const LOCAL_FALLBACK_LOGO = '/images/company-logo.png';
 
 const TOP_BAR_THEME_CLASSES = {
   primary: 'bg-primary text-blue-100',
@@ -50,9 +52,10 @@ function HeaderNavAction({ to, className, onClick, children }) {
   );
 }
 
-export default function Header() {
+function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoError, setLogoError] = useState(false);
+  const [fallbackError, setFallbackError] = useState(false);
   const location = useLocation();
   const { settings, loading } = useSiteSettings();
 
@@ -70,7 +73,14 @@ export default function Header() {
   const announcementText = header.announcementText ?? 'GeM & Corporate IT Supply Partner';
   const companyName = header.companyName || settings.companyName || 'IT SOLUTION ZONE BHOPAL';
   const resolvedLogoSrc = header.logoUrl?.trim() ? resolveMediaUrl(header.logoUrl, '') : '';
-  const showFullLogo = header.showLogo !== false && Boolean(resolvedLogoSrc) && !logoError;
+  const logoDisabledByAdmin = !loading && header.showLogo === false;
+  const activeLogoSrc = !logoDisabledByAdmin
+    ? resolvedLogoSrc && !logoError
+      ? resolvedLogoSrc
+      : !fallbackError
+        ? LOCAL_FALLBACK_LOGO
+        : ''
+    : '';
 
   useEffect(() => {
     setLogoError(false);
@@ -149,16 +159,21 @@ export default function Header() {
             aria-label={companyName}
             className="inline-flex items-center flex-shrink-0 focus:outline-none"
           >
-            {loading && !resolvedLogoSrc ? (
-              <span
-                className="inline-block h-10 sm:h-11 md:h-12 w-40 sm:w-48 rounded-lg bg-slate-100 animate-pulse"
-                aria-label="Loading logo"
-              />
-            ) : showFullLogo ? (
+            {activeLogoSrc ? (
               <img
-                src={resolvedLogoSrc}
+                src={activeLogoSrc}
                 alt={companyName}
-                onError={() => setLogoError(true)}
+                width="180"
+                height="48"
+                decoding="sync"
+                fetchPriority="high"
+                onError={() => {
+                  if (activeLogoSrc === resolvedLogoSrc && resolvedLogoSrc) {
+                    setLogoError(true);
+                  } else {
+                    setFallbackError(true);
+                  }
+                }}
                 className="h-10 sm:h-11 md:h-12 w-auto max-w-[65vw] sm:max-w-[240px] object-contain block"
               />
             ) : (
@@ -258,3 +273,5 @@ export default function Header() {
     </header>
   );
 }
+
+export default memo(Header);

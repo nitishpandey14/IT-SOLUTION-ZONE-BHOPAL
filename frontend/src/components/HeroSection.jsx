@@ -1,9 +1,11 @@
+import { memo, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Building2, ShieldCheck, Headphones } from 'lucide-react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { resolveMediaUrl } from '../utils/api';
 
 const FEATURE_ICONS = [Building2, CheckCircle2, Headphones, ShieldCheck];
+const LOCAL_FALLBACK_HERO = '/images/hero-infrastructure.jpg';
 
 function HeroAction({ to, className, children }) {
   const href = String(to || '/').trim();
@@ -34,8 +36,9 @@ function HeroAction({ to, className, children }) {
   );
 }
 
-export default function HeroSection() {
+function HeroSection() {
   const { settings } = useSiteSettings();
+  const [heroImgError, setHeroImgError] = useState(false);
 
   const stats =
     Array.isArray(settings.heroStats) && settings.heroStats.length === 3
@@ -57,7 +60,16 @@ export default function HeroSection() {
         ];
 
   const hasHeroImage = Boolean(settings.heroImage && settings.heroImage.trim());
-  const resolvedHeroImage = hasHeroImage ? resolveMediaUrl(settings.heroImage, '') : '';
+  const rawResolvedHeroImage = hasHeroImage ? resolveMediaUrl(settings.heroImage, '') : '';
+  const resolvedHeroImage = hasHeroImage
+    ? !heroImgError && rawResolvedHeroImage
+      ? rawResolvedHeroImage
+      : LOCAL_FALLBACK_HERO
+    : '';
+
+  useEffect(() => {
+    setHeroImgError(false);
+  }, [rawResolvedHeroImage]);
 
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-navy via-primary to-secondary text-white">
@@ -121,6 +133,15 @@ export default function HeroSection() {
                 <img
                   src={resolvedHeroImage}
                   alt={settings.heroTitle || 'Enterprise IT Infrastructure Solutions by IT SOLUTION ZONE BHOPAL'}
+                  width="960"
+                  height="540"
+                  decoding="async"
+                  fetchPriority="high"
+                  onError={() => {
+                    if (resolvedHeroImage !== LOCAL_FALLBACK_HERO) {
+                      setHeroImgError(true);
+                    }
+                  }}
                   className="w-full h-72 sm:h-96 object-cover"
                 />
               ) : (
@@ -154,3 +175,5 @@ export default function HeroSection() {
     </section>
   );
 }
+
+export default memo(HeroSection);

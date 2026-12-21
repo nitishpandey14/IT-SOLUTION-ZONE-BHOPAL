@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const Product = require('../models/Product');
+const { invalidatePublicCache, sendPublicCachedJson } = require('../utils/publicCache');
 
 function escapeRegex(value = '') {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -8,30 +9,41 @@ function escapeRegex(value = '') {
 
 exports.getAllCategories = async function (req, res, next) {
   try {
-    const filter = {};
-    if (req.query.activeOnly === 'true') {
-      filter.isActive = { $ne: false };
+    const activeOnly = req.query.activeOnly === 'true';
+
+    const fetchCategoriesPayload = async () => {
+      const filter = activeOnly ? { isActive: { $ne: false } } : {};
+      const [categories, productCounts] = await Promise.all([
+        Category.find(filter).sort({ order: 1, name: 1 }).lean(),
+        Product.aggregate([
+          { $match: { isActive: { $ne: false } } },
+          { $group: { _id: '$category', count: { $sum: 1 } } },
+        ]),
+      ]);
+
+      const countMap = new Map(productCounts.map((item) => [item._id, item.count]));
+      const enriched = categories.map((cat) => ({
+        ...cat,
+        productCount: countMap.get(cat.name) || 0,
+      }));
+
+      return {
+        status: 'success',
+        results: enriched.length,
+        data: enriched,
+      };
+    };
+
+    if (activeOnly) {
+      return await sendPublicCachedJson(req, res, {
+        cacheKey: 'categories:active',
+        loaderFn: fetchCategoriesPayload,
+      });
     }
 
-    const [categories, productCounts] = await Promise.all([
-      Category.find(filter).sort({ order: 1, name: 1 }),
-      Product.aggregate([
-        { $match: { isActive: { $ne: false } } },
-        { $group: { _id: '$category', count: { $sum: 1 } } },
-      ]),
-    ]);
-
-    const countMap = new Map(productCounts.map((item) => [item._id, item.count]));
-    const enriched = categories.map((cat) => ({
-      ...cat.toObject(),
-      productCount: countMap.get(cat.name) || 0,
-    }));
-
-    return res.status(200).json({
-      status: 'success',
-      results: enriched.length,
-      data: enriched,
-    });
+    const payload = await fetchCategoriesPayload();
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return res.status(200).json(payload);
   } catch (error) {
     return next(error);
   }
@@ -96,6 +108,8 @@ exports.createCategory = async function (req, res, next) {
       isActive: req.body.isActive !== undefined ? Boolean(req.body.isActive) : true,
     });
 
+    invalidatePublicCache();
+
     return res.status(201).json({
       status: 'success',
       data: { ...category.toObject(), productCount: 0 },
@@ -151,6 +165,7 @@ exports.updateCategory = async function (req, res, next) {
     }
 
     await category.save();
+    invalidatePublicCache();
 
     const productCount = await Product.countDocuments({
       category: category.name,
@@ -179,6 +194,7 @@ exports.deleteCategory = async function (req, res, next) {
     // Count associated products but never delete or cascade-remove them
     const preservedProductsCount = await Product.countDocuments({ category: category.name });
     await Category.findByIdAndDelete(req.params.id);
+    invalidatePublicCache();
 
     return res.status(200).json({
       status: 'success',

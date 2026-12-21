@@ -104,6 +104,8 @@ const productSchema = new mongoose.Schema(
 productSchema.index({ category: 1 });
 productSchema.index({ brand: 1 });
 productSchema.index({ featured: 1, isActive: 1 });
+productSchema.index({ isActive: 1, featured: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, category: 1, createdAt: -1 });
 productSchema.index({ name: 'text', brand: 'text', category: 'text', description: 'text', sku: 'text' });
 
 productSchema.pre('save', function (next) {

@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import apiClient from '../utils/api';
+import { readCachedSnapshot, revalidateCachedResource } from '../utils/publicCache';
 
 const DEFAULT_SETTINGS = {
   companyName: 'IT SOLUTION ZONE BHOPAL',
@@ -212,107 +213,260 @@ const DEFAULT_SETTINGS = {
 
 const SiteSettingsContext = createContext({
   settings: DEFAULT_SETTINGS,
-  loading: true,
+  loading: false,
+  settingsError: '',
   categories: [],
   categoriesLoading: true,
   categoriesError: '',
+  services: [],
+  servicesLoading: true,
+  servicesError: '',
+  featuredProducts: [],
+  featuredLoading: true,
+  featuredError: '',
   refreshSettings: async () => {},
   refreshCategories: async () => {},
+  refreshServices: async () => {},
+  refreshFeaturedProducts: async () => {},
 });
+
+function mergeSettings(prev, payload) {
+  if (!payload || typeof payload !== 'object') return prev;
+  return {
+    ...prev,
+    ...payload,
+    heroImage: payload.heroImage !== undefined ? payload.heroImage : prev.heroImage,
+    heroStats:
+      Array.isArray(payload.heroStats) && payload.heroStats.length === 3
+        ? payload.heroStats
+        : prev.heroStats,
+    heroFeatures:
+      Array.isArray(payload.heroFeatures) && payload.heroFeatures.length === 4
+        ? payload.heroFeatures
+        : prev.heroFeatures,
+    socialLinks: {
+      ...prev.socialLinks,
+      ...(payload.socialLinks || {}),
+    },
+    partners:
+      Array.isArray(payload.partners) && payload.partners.length > 0
+        ? payload.partners
+        : prev.partners,
+    industriesSection:
+      payload.industriesSection && Array.isArray(payload.industriesSection.cards)
+        ? payload.industriesSection
+        : prev.industriesSection,
+    whyChooseUsSection:
+      payload.whyChooseUsSection && Array.isArray(payload.whyChooseUsSection.cards)
+        ? payload.whyChooseUsSection
+        : prev.whyChooseUsSection,
+    headerSection:
+      payload.headerSection && typeof payload.headerSection === 'object'
+        ? {
+            ...prev.headerSection,
+            ...payload.headerSection,
+            navLinks: Array.isArray(payload.headerSection.navLinks)
+              ? payload.headerSection.navLinks
+              : prev.headerSection.navLinks,
+          }
+        : prev.headerSection,
+  };
+}
 
 export function useSiteSettings() {
   return useContext(SiteSettingsContext);
 }
 
 export function SiteSettingsProvider({ children }) {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [loading, setLoading] = useState(true);
-  const [categories, setCategories] = useState([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [settings, setSettings] = useState(() =>
+    mergeSettings(DEFAULT_SETTINGS, readCachedSnapshot('settings'))
+  );
+  const [loading, setLoading] = useState(() => !readCachedSnapshot('settings'));
+  const [settingsError, setSettingsError] = useState('');
+
+  const [categories, setCategories] = useState(() => readCachedSnapshot('categories') || []);
+  const [categoriesLoading, setCategoriesLoading] = useState(
+    () => !readCachedSnapshot('categories')
+  );
   const [categoriesError, setCategoriesError] = useState('');
 
-  const fetchSettings = useCallback(async () => {
+  const [services, setServices] = useState(() => readCachedSnapshot('services') || []);
+  const [servicesLoading, setServicesLoading] = useState(() => !readCachedSnapshot('services'));
+  const [servicesError, setServicesError] = useState('');
+
+  const [featuredProducts, setFeaturedProducts] = useState(
+    () => readCachedSnapshot('featured_products') || []
+  );
+  const [featuredLoading, setFeaturedLoading] = useState(
+    () => !readCachedSnapshot('featured_products')
+  );
+  const [featuredError, setFeaturedError] = useState('');
+
+  const didInitRef = useRef(false);
+
+  const fetchSettings = useCallback(async ({ force = false } = {}) => {
+    setSettingsError('');
     try {
-      const response = await apiClient.get('/settings');
-      const payload = response.data?.data;
+      const payload = await revalidateCachedResource(
+        'settings',
+        async () => {
+          const response = await apiClient.get('/settings');
+          return response.data?.data || null;
+        },
+        { force }
+      );
       if (payload) {
-        setSettings((prev) => ({
-          ...prev,
-          ...payload,
-          heroImage: payload.heroImage !== undefined ? payload.heroImage : prev.heroImage,
-          heroStats:
-            Array.isArray(payload.heroStats) && payload.heroStats.length === 3
-              ? payload.heroStats
-              : prev.heroStats,
-          heroFeatures:
-            Array.isArray(payload.heroFeatures) && payload.heroFeatures.length === 4
-              ? payload.heroFeatures
-              : prev.heroFeatures,
-          socialLinks: {
-            ...prev.socialLinks,
-            ...(payload.socialLinks || {}),
-          },
-          partners:
-            Array.isArray(payload.partners) && payload.partners.length > 0
-              ? payload.partners
-              : prev.partners,
-          industriesSection:
-            payload.industriesSection && Array.isArray(payload.industriesSection.cards)
-              ? payload.industriesSection
-              : prev.industriesSection,
-          whyChooseUsSection:
-            payload.whyChooseUsSection && Array.isArray(payload.whyChooseUsSection.cards)
-              ? payload.whyChooseUsSection
-              : prev.whyChooseUsSection,
-          headerSection:
-            payload.headerSection && typeof payload.headerSection === 'object'
-              ? {
-                  ...prev.headerSection,
-                  ...payload.headerSection,
-                  navLinks: Array.isArray(payload.headerSection.navLinks)
-                    ? payload.headerSection.navLinks
-                    : prev.headerSection.navLinks,
-                }
-              : prev.headerSection,
-        }));
+        setSettings((prev) => mergeSettings(prev, payload));
       }
     } catch (error) {
-      // Keep graceful defaults when offline or initializing
+      if (!readCachedSnapshot('settings')) {
+        setSettingsError('Unable to refresh live website settings.');
+      }
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const fetchCategories = useCallback(async () => {
-    setCategoriesLoading(true);
+  const fetchCategories = useCallback(async ({ force = false } = {}) => {
+    const hasCache = Boolean(readCachedSnapshot('categories'));
+    if (!hasCache) setCategoriesLoading(true);
     setCategoriesError('');
     try {
-      const res = await apiClient.get('/categories', { params: { activeOnly: 'true' } });
-      setCategories(Array.isArray(res.data?.data) ? res.data.data : []);
+      const list = await revalidateCachedResource(
+        'categories',
+        async () => {
+          const res = await apiClient.get('/categories', { params: { activeOnly: 'true' } });
+          return Array.isArray(res.data?.data) ? res.data.data : [];
+        },
+        { force }
+      );
+      setCategories(list);
     } catch (error) {
-      setCategoriesError('Unable to load product categories.');
+      if (!readCachedSnapshot('categories')) {
+        setCategoriesError('Unable to load product categories.');
+      }
     } finally {
       setCategoriesLoading(false);
     }
   }, []);
 
+  const fetchServices = useCallback(async ({ force = false } = {}) => {
+    const hasCache = Boolean(readCachedSnapshot('services'));
+    if (!hasCache) setServicesLoading(true);
+    setServicesError('');
+    try {
+      const list = await revalidateCachedResource(
+        'services',
+        async () => {
+          const res = await apiClient.get('/services', { params: { activeOnly: 'true' } });
+          return Array.isArray(res.data?.data) ? res.data.data : [];
+        },
+        { force }
+      );
+      setServices(list);
+    } catch (error) {
+      if (!readCachedSnapshot('services')) {
+        setServicesError('Unable to load services right now.');
+      }
+    } finally {
+      setServicesLoading(false);
+    }
+  }, []);
+
+  const fetchFeaturedProducts = useCallback(async ({ force = false } = {}) => {
+    const hasCache = Boolean(readCachedSnapshot('featured_products'));
+    if (!hasCache) setFeaturedLoading(true);
+    setFeaturedError('');
+    try {
+      const list = await revalidateCachedResource(
+        'featured_products',
+        async () => {
+          const res = await apiClient.get('/products', {
+            params: { featured: true, activeOnly: true, limit: 6, fallbackLatest: true },
+          });
+          return Array.isArray(res.data?.data) ? res.data.data : [];
+        },
+        { force }
+      );
+      setFeaturedProducts(list);
+    } catch (error) {
+      if (!readCachedSnapshot('featured_products')) {
+        setFeaturedError('Unable to load featured products right now.');
+      }
+    } finally {
+      setFeaturedLoading(false);
+    }
+  }, []);
+
+  const refreshAllInParallel = useCallback(
+    async ({ force = false } = {}) => {
+      await Promise.allSettled([
+        fetchSettings({ force }),
+        fetchCategories({ force }),
+        fetchServices({ force }),
+        fetchFeaturedProducts({ force }),
+      ]);
+    },
+    [fetchSettings, fetchCategories, fetchServices, fetchFeaturedProducts]
+  );
+
   useEffect(() => {
-    fetchSettings();
-    fetchCategories();
-  }, [fetchSettings, fetchCategories]);
+    if (didInitRef.current) return;
+    didInitRef.current = true;
+    refreshAllInParallel({ force: false });
+  }, [refreshAllInParallel]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshAllInParallel({ force: false });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [refreshAllInParallel]);
+
+  const contextValue = useMemo(
+    () => ({
+      settings,
+      loading,
+      settingsError,
+      categories,
+      categoriesLoading,
+      categoriesError,
+      services,
+      servicesLoading,
+      servicesError,
+      featuredProducts,
+      featuredLoading,
+      featuredError,
+      refreshSettings: () => fetchSettings({ force: true }),
+      refreshCategories: () => fetchCategories({ force: true }),
+      refreshServices: () => fetchServices({ force: true }),
+      refreshFeaturedProducts: () => fetchFeaturedProducts({ force: true }),
+    }),
+    [
+      settings,
+      loading,
+      settingsError,
+      categories,
+      categoriesLoading,
+      categoriesError,
+      services,
+      servicesLoading,
+      servicesError,
+      featuredProducts,
+      featuredLoading,
+      featuredError,
+      fetchSettings,
+      fetchCategories,
+      fetchServices,
+      fetchFeaturedProducts,
+    ]
+  );
 
   return (
-    <SiteSettingsContext.Provider
-      value={{
-        settings,
-        loading,
-        categories,
-        categoriesLoading,
-        categoriesError,
-        refreshSettings: fetchSettings,
-        refreshCategories: fetchCategories,
-      }}
-    >
+    <SiteSettingsContext.Provider value={contextValue}>
       {children}
     </SiteSettingsContext.Provider>
   );

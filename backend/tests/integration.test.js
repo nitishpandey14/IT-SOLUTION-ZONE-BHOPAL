@@ -1058,7 +1058,8 @@ describe('IT SOLUTION ZONE BHOPAL — Full-Stack API & Database Integration Test
     // Public API reflects published header and filters out inactive nav link ("About Us")
     const publicAfterPub = await request(app).get('/api/v1/settings');
     assert.equal(publicAfterPub.status, 200);
-    assert.match(publicAfterPub.headers['cache-control'] || '', /no-store/i);
+    assert.match(publicAfterPub.headers['cache-control'] || '', /must-revalidate/i);
+    assert.ok(publicAfterPub.headers.etag);
     const pubH = publicAfterPub.body.data.headerSection;
     assert.equal(pubH.locationText, 'MP Nagar Zone II, Bhopal');
     assert.equal(pubH.contactEmail, 'sales@itsolutionzonebpl.org');
@@ -1137,5 +1138,39 @@ describe('IT SOLUTION ZONE BHOPAL — Full-Stack API & Database Integration Test
     assert.equal(discardHeaderRes.status, 200);
     assert.equal(discardHeaderRes.body.data.headerDraft.hasUnpublishedChanges, false);
     assert.equal(discardHeaderRes.body.data.headerSection.companyName, 'IT SOLUTION ZONE BHOPAL');
+  });
+
+  it('Public endpoints support ETag 304 conditional caching, single-request fallbackLatest, and immediate publish invalidation', async () => {
+    const firstSettings = await request(app).get('/api/v1/settings');
+    assert.equal(firstSettings.status, 200);
+    const etag1 = firstSettings.headers.etag;
+    assert.ok(etag1);
+
+    const conditionalHit = await request(app)
+      .get('/api/v1/settings')
+      .set('If-None-Match', etag1);
+    assert.equal(conditionalHit.status, 304);
+
+    // Admin update invalidates public cache immediately
+    const patchRes = await request(app)
+      .put('/api/v1/settings')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ tagline: 'Fast Enterprise IT Supplier in Bhopal' });
+    assert.equal(patchRes.status, 200);
+
+    const afterMutation = await request(app)
+      .get('/api/v1/settings')
+      .set('If-None-Match', etag1);
+    assert.equal(afterMutation.status, 200);
+    assert.notEqual(afterMutation.headers.etag, etag1);
+    assert.equal(afterMutation.body.data.tagline, 'Fast Enterprise IT Supplier in Bhopal');
+
+    // Non-featured products still returned when fallbackLatest=true is passed on a single call
+    await Product.updateMany({}, { featured: false });
+    const fallbackRes = await request(app).get(
+      '/api/v1/products?featured=true&activeOnly=true&limit=6&fallbackLatest=true'
+    );
+    assert.equal(fallbackRes.status, 200);
+    assert.ok(fallbackRes.body.data.length > 0);
   });
 });

@@ -1,41 +1,23 @@
-import { useEffect, useState } from 'react';
+import { lazy, memo, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Tag, Eye, Send, PackageOpen } from 'lucide-react';
-import apiClient, { resolveMediaUrl } from '../utils/api';
+import { resolveMediaUrl } from '../utils/api';
 import { formatINR, getCategoryFallbackImage } from '../utils/helpers';
-import ProductEnquiryModal from './ProductEnquiryModal';
+import { useSiteSettings } from '../context/SiteSettingsContext';
 
-export default function FeaturedProducts() {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+const ProductEnquiryModal = lazy(() => import('./ProductEnquiryModal'));
+
+function FeaturedProducts() {
+  const {
+    featuredProducts: products,
+    featuredLoading: loading,
+    featuredError: error,
+    refreshFeaturedProducts: loadFeatured,
+  } = useSiteSettings();
   const [enquiryProduct, setEnquiryProduct] = useState(null);
 
-  const loadFeatured = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const featuredRes = await apiClient.get('/products', {
-        params: { featured: true, activeOnly: true, limit: 6 },
-      });
-      let items = Array.isArray(featuredRes.data?.data) ? featuredRes.data.data : [];
-      if (items.length === 0) {
-        const latestRes = await apiClient.get('/products', {
-          params: { activeOnly: true, limit: 6 },
-        });
-        items = Array.isArray(latestRes.data?.data) ? latestRes.data.data : [];
-      }
-      setProducts(items);
-    } catch (err) {
-      setError('Unable to load featured products right now.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadFeatured();
-  }, []);
+  const showSkeleton = loading && products.length === 0;
+  const showError = !loading && Boolean(error) && products.length === 0;
 
   return (
     <section className="py-16 lg:py-20 bg-slate-50 border-y border-slate-200/70">
@@ -61,7 +43,7 @@ export default function FeaturedProducts() {
           </Link>
         </div>
 
-        {loading ? (
+        {showSkeleton ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3].map((idx) => (
               <div
@@ -75,7 +57,7 @@ export default function FeaturedProducts() {
               </div>
             ))}
           </div>
-        ) : error ? (
+        ) : showError ? (
           <div className="bg-white border border-red-200 rounded-2xl p-8 text-center">
             <p className="text-red-700 font-medium mb-3">{error}</p>
             <button
@@ -116,6 +98,10 @@ export default function FeaturedProducts() {
                     <img
                       src={resolveMediaUrl(product.image, fallbackImg)}
                       alt={product.name}
+                      width="360"
+                      height="224"
+                      loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         e.currentTarget.src = fallbackImg;
                       }}
@@ -189,11 +175,15 @@ export default function FeaturedProducts() {
       </div>
 
       {enquiryProduct && (
-        <ProductEnquiryModal
-          product={enquiryProduct}
-          onClose={() => setEnquiryProduct(null)}
-        />
+        <Suspense fallback={null}>
+          <ProductEnquiryModal
+            product={enquiryProduct}
+            onClose={() => setEnquiryProduct(null)}
+          />
+        </Suspense>
       )}
     </section>
   );
 }
+
+export default memo(FeaturedProducts);

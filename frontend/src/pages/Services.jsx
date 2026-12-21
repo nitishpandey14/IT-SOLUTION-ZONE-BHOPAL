@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Server,
@@ -16,7 +15,7 @@ import {
   ArrowRight,
   RotateCcw,
 } from 'lucide-react';
-import apiClient from '../utils/api';
+import { useSiteSettings } from '../context/SiteSettingsContext';
 import EnquiryForm from '../components/EnquiryForm';
 
 const ICON_COMPONENTS = {
@@ -47,26 +46,14 @@ function getServiceIcon(service) {
 }
 
 export default function Services() {
-  const [services, setServices] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const loadServices = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await apiClient.get('/services', { params: { activeOnly: 'true' } });
-      setServices(Array.isArray(res.data?.data) ? res.data.data : []);
-    } catch (err) {
-      setError('Unable to load services from the server. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadServices();
-  }, []);
+  const {
+    services,
+    servicesLoading: loading,
+    servicesError: error,
+    refreshServices: loadServices,
+  } = useSiteSettings();
+  const showSkeleton = loading && services.length === 0;
+  const showError = !loading && Boolean(error) && services.length === 0;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -85,7 +72,7 @@ export default function Services() {
       </section>
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        {loading ? (
+        {showSkeleton ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3, 4, 5, 6].map((idx) => (
               <div key={idx} className="bg-white border border-slate-200 rounded-2xl p-6 animate-pulse space-y-4">
@@ -96,7 +83,7 @@ export default function Services() {
               </div>
             ))}
           </div>
-        ) : error ? (
+        ) : showError ? (
           <div className="bg-white border border-red-200 rounded-2xl p-10 text-center">
             <p className="text-red-700 font-medium mb-4">{error}</p>
             <button

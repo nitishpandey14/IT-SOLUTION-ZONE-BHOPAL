@@ -1,8 +1,9 @@
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, MapPin, Phone, Clock, ArrowUpRight, Shield } from 'lucide-react';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 
-export default function Footer() {
+function Footer() {
   const { settings, categories } = useSiteSettings();
   const socialLinks = settings.socialLinks || {};
   const visibleCategories = Array.isArray(categories) ? categories.slice(0, 6) : [];
@@ -187,3 +188,5 @@ export default function Footer() {
     </footer>
   );
 }
+
+export default memo(Footer);
